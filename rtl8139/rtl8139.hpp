@@ -45,7 +45,7 @@ using astia::rtl8139::tx_request;
 using astia::rtl8139::tx_ring;
 using astia::rtl8139::tx_slot_state;
 
-using astia::hw::pci_mmio_region;
+using astia::hw::mmio_mapping;
 
 struct rtl8139_test_access;
 
@@ -76,7 +76,7 @@ class rtl8139 final : public astia::net::netdev, public astia::dev::irqable {
 
     astia::hw::pci_device* _pci        = nullptr;
     bool                   _bus_master = false;
-    pci_mmio_region        _bar;
+    mmio_mapping           _bar;
     rtl8139_regs           _registers;
     dma_buffer             _rx_ring_dma;
     /// Device (bus) addresses of the RX ring and of each live TX descriptor,

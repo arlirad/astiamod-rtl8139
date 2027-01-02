@@ -74,9 +74,9 @@ bool rtl8139::configure_hardware() {
 
     _registers.ref(_registers.rx_buffer_start) = static_cast<u32>(_rx_bus);
     _registers.ref(_registers.rx_config)       = (3u << 8) | 0x0fu;
-    _registers.ref(_registers.command)         = astia::rtl8139::command_receiver_enable |
-                                         astia::rtl8139::command_transmitter_enable;
-    _registers.ref(_registers.tx_config)        = 6u << 8;
+    _registers.ref(_registers.command)   = astia::rtl8139::command_receiver_enable |
+                                           astia::rtl8139::command_transmitter_enable;
+    _registers.ref(_registers.tx_config) = 6u << 8;
     _registers.ref(_registers.interrupt_status) = 0xffffu;
     _registers.ref(_registers.interrupt_mask)   = astia::rtl8139::interrupt_rx_tx;
     _registers.ref(_registers.current_address) =
@@ -244,13 +244,19 @@ int rtl8139::attach(astia::hw::pci_device* device) {
     if (bar == 0xff)
         return -19;
 
-    if (!enable_dma(device) || !_bar.acquire(*device, bar)) {
+    if (!enable_dma(device))
+        return -19;
+
+    auto mapping = device->bars[bar].map();
+    if (!mapping) {
         (void) disable_dma();
 
         _pci = nullptr;
 
         return -19;
     }
+
+    _bar = static_cast<astia::hw::mmio_mapping&&>(mapping.value);
 
     struct attach_rollback {
         rtl8139& owner;
@@ -262,13 +268,13 @@ int rtl8139::attach(astia::hw::pci_device* device) {
         }
     } guard{*this};
 
-    const u64 mapped = _bar.base();
+    auto*     mapped = _bar.base();
     const u64 size   = _bar.length();
 
-    if (mapped == 0 || size < 0x100)
+    if (mapped == nullptr || size < 0x100)
         return -19;
 
-    _registers = rtl8139_regs(reinterpret_cast<volatile u8*>(mapped));
+    _registers = rtl8139_regs(static_cast<volatile u8*>(mapped));
 
     if (!_rx_ring_dma.allocate(astia::rtl8139::rx_ring_pages, true) || !map_rx_dma() ||
         !reset_hardware() || !configure_hardware())
@@ -428,7 +434,7 @@ unsigned rtl8139::poll_completions() {
 }
 
 int rtl8139::detach_process() {
-    if (state() == device_state::detached && !_bar)
+    if (state() == device_state::detached && !_bar.valid())
         return 0;
 
     if (state() != device_state::detached) {

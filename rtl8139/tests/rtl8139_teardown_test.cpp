@@ -167,15 +167,6 @@ namespace astia::hw {
         return true;
     }
 
-    bool pci_unmap_bar(pci_device& device, u8 index) {
-        if (!device.bars[index].mapped_valid)
-            return false;
-
-        device.bars[index].mapped_valid = false;
-
-        return true;
-    }
-
     bool pci_dma_map(u64 physical, u64 size, u64& bus_address) {
         bus_address = physical;
 
@@ -190,6 +181,65 @@ namespace astia::hw {
 
     bool pci_msix_release(pci_msix_route*) {
         return true;
+    }
+} // namespace astia::hw
+
+namespace astia::hw {
+    mmio_mapping::~mmio_mapping() {
+        (void) release();
+    }
+
+    mmio_mapping::mmio_mapping(mmio_mapping&& other) noexcept
+        : physical_(other.physical_), mapped_base_(other.mapped_base_),
+          virtual_base_(other.virtual_base_), offset_(other.offset_),
+          mapped_bytes_(other.mapped_bytes_), length_(other.length_), kind_(other.kind_) {
+        other.physical_     = 0;
+        other.mapped_base_  = 0;
+        other.virtual_base_ = 0;
+        other.offset_       = 0;
+        other.mapped_bytes_ = 0;
+        other.length_       = 0;
+        other.kind_         = mapping_kind::none;
+    }
+
+    mmio_mapping& mmio_mapping::operator=(mmio_mapping&& other) noexcept {
+        if (this != &other) {
+            (void) release();
+
+            physical_     = other.physical_;
+            mapped_base_  = other.mapped_base_;
+            virtual_base_ = other.virtual_base_;
+            offset_       = other.offset_;
+            mapped_bytes_ = other.mapped_bytes_;
+            length_       = other.length_;
+            kind_         = other.kind_;
+
+            other.physical_     = 0;
+            other.mapped_base_  = 0;
+            other.virtual_base_ = 0;
+            other.offset_       = 0;
+            other.mapped_bytes_ = 0;
+            other.length_       = 0;
+            other.kind_         = mapping_kind::none;
+        }
+
+        return *this;
+    }
+
+    bool mmio_mapping::release() {
+        physical_     = 0;
+        mapped_base_  = 0;
+        virtual_base_ = 0;
+        offset_       = 0;
+        mapped_bytes_ = 0;
+        length_       = 0;
+        kind_         = mapping_kind::none;
+
+        return true;
+    }
+
+    optional<mmio_mapping> pci_bar::map() const {
+        return error_t::ebusy;
     }
 } // namespace astia::hw
 
@@ -272,8 +322,8 @@ int main() {
         astia::hw::pci_device                    pci{};
         alignas(unsigned) volatile unsigned char registers[0x100]{};
 
-        registers[0x37] = astia::rtl8139::command_receiver_enable |
-                          astia::rtl8139::command_transmitter_enable;
+        registers[0x37]        = astia::rtl8139::command_receiver_enable |
+                                 astia::rtl8139::command_transmitter_enable;
         pci.command            = 1u << 2;
         pci.bus_master_enabled = true;
 
@@ -311,8 +361,8 @@ int main() {
         astia::hw::pci_device                    pci{};
         alignas(unsigned) volatile unsigned char registers[0x100]{};
 
-        registers[0x37] = astia::rtl8139::command_receiver_enable |
-                          astia::rtl8139::command_transmitter_enable;
+        registers[0x37]        = astia::rtl8139::command_receiver_enable |
+                                 astia::rtl8139::command_transmitter_enable;
         pci.command            = 1u << 2;
         pci.bus_master_enabled = true;
 
@@ -452,8 +502,8 @@ int main() {
         alignas(unsigned) volatile unsigned char first_registers[0x100]{};
         alignas(unsigned) volatile unsigned char second_registers[0x100]{};
 
-        first_registers[0x37] = astia::rtl8139::command_receiver_enable |
-                                astia::rtl8139::command_transmitter_enable;
+        first_registers[0x37]  = astia::rtl8139::command_receiver_enable |
+                                 astia::rtl8139::command_transmitter_enable;
         second_registers[0x37] = astia::rtl8139::command_receiver_enable |
                                  astia::rtl8139::command_transmitter_enable;
         first_pci.command = second_pci.command = 1u << 2;
