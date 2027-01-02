@@ -295,11 +295,13 @@ namespace astia::hw {
             return true;
 
         ++bar_unmaps;
+
         if (!unmap_bar_result)
             return false;
 
         if (mapped_bar != nullptr)
             mapped_bar->mapped_valid = false;
+
         mapped_bar = nullptr;
 
         physical_     = 0;
@@ -315,6 +317,7 @@ namespace astia::hw {
 
     optional<mmio_mapping> mmio_mapping::map_pci(u64 physical, usz length, bool) {
         mmio_mapping mapping{};
+
         mapping.physical_     = physical;
         mapping.mapped_base_  = reinterpret_cast<u64>(bar_memory);
         mapping.virtual_base_ = reinterpret_cast<u64>(bar_memory);
@@ -329,9 +332,11 @@ namespace astia::hw {
         if (io || !map_bar_result || mapped_valid)
             return error_t::ebusy;
 
-        auto& bar        = const_cast<pci_bar&>(*this);
+        auto& bar = const_cast<pci_bar&>(*this);
+
         bar.mapped_valid = true;
         mapped_bar       = &bar;
+
         ++bar_maps;
 
         return mmio_mapping::map_pci(address, bar_size, prefetchable);
@@ -667,12 +672,18 @@ namespace {
             astia::hw::mmio_mapping mapping{};
 
             assert(!mapping.valid());
+
             auto mapped = device.bars[0].map();
+
             assert(mapped);
+
             mapping = static_cast<astia::hw::mmio_mapping&&>(mapped.value);
+
             assert(mapping.valid());
             assert(device.bars[0].mapped_valid);
+
             auto second = device.bars[0].map();
+
             assert(!second);
         }
 
@@ -683,8 +694,11 @@ namespace {
         astia::hw::mmio_mapping mapping{};
 
         auto mapped = device.bars[0].map();
+
         assert(mapped);
+
         mapping = static_cast<astia::hw::mmio_mapping&&>(mapped.value);
+
         assert(mapping.release());
         assert(mapping.release());
         assert(!mapping.valid());

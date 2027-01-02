@@ -74,9 +74,9 @@ bool rtl8139::configure_hardware() {
 
     _registers.ref(_registers.rx_buffer_start) = static_cast<u32>(_rx_bus);
     _registers.ref(_registers.rx_config)       = (3u << 8) | 0x0fu;
-    _registers.ref(_registers.command)   = astia::rtl8139::command_receiver_enable |
-                                           astia::rtl8139::command_transmitter_enable;
-    _registers.ref(_registers.tx_config) = 6u << 8;
+    _registers.ref(_registers.command)         = astia::rtl8139::command_receiver_enable |
+                                         astia::rtl8139::command_transmitter_enable;
+    _registers.ref(_registers.tx_config)        = 6u << 8;
     _registers.ref(_registers.interrupt_status) = 0xffffu;
     _registers.ref(_registers.interrupt_mask)   = astia::rtl8139::interrupt_rx_tx;
     _registers.ref(_registers.current_address) =
@@ -268,8 +268,9 @@ int rtl8139::attach(astia::hw::pci_device* device) {
         }
     } guard{*this};
 
-    auto*     mapped = _bar.base();
-    const u64 size   = _bar.length();
+    auto* mapped = _bar.base();
+
+    const u64 size = _bar.length();
 
     if (mapped == nullptr || size < 0x100)
         return -19;

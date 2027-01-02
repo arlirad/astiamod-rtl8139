@@ -322,8 +322,8 @@ int main() {
         astia::hw::pci_device                    pci{};
         alignas(unsigned) volatile unsigned char registers[0x100]{};
 
-        registers[0x37]        = astia::rtl8139::command_receiver_enable |
-                                 astia::rtl8139::command_transmitter_enable;
+        registers[0x37] = astia::rtl8139::command_receiver_enable |
+                          astia::rtl8139::command_transmitter_enable;
         pci.command            = 1u << 2;
         pci.bus_master_enabled = true;
 
@@ -361,8 +361,8 @@ int main() {
         astia::hw::pci_device                    pci{};
         alignas(unsigned) volatile unsigned char registers[0x100]{};
 
-        registers[0x37]        = astia::rtl8139::command_receiver_enable |
-                                 astia::rtl8139::command_transmitter_enable;
+        registers[0x37] = astia::rtl8139::command_receiver_enable |
+                          astia::rtl8139::command_transmitter_enable;
         pci.command            = 1u << 2;
         pci.bus_master_enabled = true;
 
@@ -502,8 +502,8 @@ int main() {
         alignas(unsigned) volatile unsigned char first_registers[0x100]{};
         alignas(unsigned) volatile unsigned char second_registers[0x100]{};
 
-        first_registers[0x37]  = astia::rtl8139::command_receiver_enable |
-                                 astia::rtl8139::command_transmitter_enable;
+        first_registers[0x37] = astia::rtl8139::command_receiver_enable |
+                                astia::rtl8139::command_transmitter_enable;
         second_registers[0x37] = astia::rtl8139::command_receiver_enable |
                                  astia::rtl8139::command_transmitter_enable;
         first_pci.command = second_pci.command = 1u << 2;
