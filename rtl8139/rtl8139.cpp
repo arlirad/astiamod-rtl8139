@@ -244,13 +244,19 @@ int rtl8139::attach(astia::hw::pci_device* device) {
     if (bar == 0xff)
         return -19;
 
-    if (!enable_dma(device) || !_bar.acquire(*device, bar)) {
+    if (!enable_dma(device))
+        return -19;
+
+    auto mapping = device->bars[bar].map();
+    if (!mapping) {
         (void) disable_dma();
 
         _pci = nullptr;
 
         return -19;
     }
+
+    _bar = static_cast<astia::hw::mmio_mapping&&>(mapping.value);
 
     struct attach_rollback {
         rtl8139& owner;
@@ -262,13 +268,14 @@ int rtl8139::attach(astia::hw::pci_device* device) {
         }
     } guard{*this};
 
-    const u64 mapped = _bar.base();
-    const u64 size   = _bar.length();
+    auto* mapped = _bar.base();
 
-    if (mapped == 0 || size < 0x100)
+    const u64 size = _bar.length();
+
+    if (mapped == nullptr || size < 0x100)
         return -19;
 
-    _registers = rtl8139_regs(reinterpret_cast<volatile u8*>(mapped));
+    _registers = rtl8139_regs(static_cast<volatile u8*>(mapped));
 
     if (!_rx_ring_dma.allocate(astia::rtl8139::rx_ring_pages, true) || !map_rx_dma() ||
         !reset_hardware() || !configure_hardware())
@@ -428,7 +435,7 @@ unsigned rtl8139::poll_completions() {
 }
 
 int rtl8139::detach_process() {
-    if (state() == device_state::detached && !_bar)
+    if (state() == device_state::detached && !_bar.valid())
         return 0;
 
     if (state() != device_state::detached) {

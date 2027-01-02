@@ -210,39 +210,6 @@ namespace astia::hw {
 
     void pci_dma_unmap(u64, u64) {}
 
-    bool pci_map_bar(pci_device& device, u8 index) {
-        if (!map_bar_result || device.bars[index].mapped_valid)
-            return false;
-
-        device.bars[index].mapped_valid = true;
-
-        ++bar_maps;
-
-        return true;
-    }
-
-    bool pci_unmap_bar(pci_device& device, u8 index) {
-        if (!device.bars[index].mapped_valid)
-            return false;
-
-        ++bar_unmaps;
-
-        if (!unmap_bar_result)
-            return false;
-
-        device.bars[index].mapped_valid = false;
-
-        return true;
-    }
-
-    u64 pci_bar_mapped(const pci_device& device, u8 index) {
-        return device.bars[index].mapped_valid ? reinterpret_cast<u64>(bar_memory) : 0;
-    }
-
-    u64 pci_bar_size(const pci_device&, u8) {
-        return bar_size;
-    }
-
     u16 pci_read16(const pci_device&, u16) {
         return 0;
     }
@@ -274,6 +241,105 @@ namespace astia::hw {
 
     bool pci_msix_release(pci_msix_route*) {
         return true;
+    }
+} // namespace astia::hw
+
+namespace {
+    astia::hw::pci_bar* mapped_bar = nullptr;
+}
+
+namespace astia::hw {
+    mmio_mapping::~mmio_mapping() {
+        (void) release();
+    }
+
+    mmio_mapping::mmio_mapping(mmio_mapping&& other) noexcept
+        : physical_(other.physical_), mapped_base_(other.mapped_base_),
+          virtual_base_(other.virtual_base_), offset_(other.offset_),
+          mapped_bytes_(other.mapped_bytes_), length_(other.length_), kind_(other.kind_) {
+        other.physical_     = 0;
+        other.mapped_base_  = 0;
+        other.virtual_base_ = 0;
+        other.offset_       = 0;
+        other.mapped_bytes_ = 0;
+        other.length_       = 0;
+        other.kind_         = mapping_kind::none;
+    }
+
+    mmio_mapping& mmio_mapping::operator=(mmio_mapping&& other) noexcept {
+        if (this != &other) {
+            (void) release();
+
+            physical_     = other.physical_;
+            mapped_base_  = other.mapped_base_;
+            virtual_base_ = other.virtual_base_;
+            offset_       = other.offset_;
+            mapped_bytes_ = other.mapped_bytes_;
+            length_       = other.length_;
+            kind_         = other.kind_;
+
+            other.physical_     = 0;
+            other.mapped_base_  = 0;
+            other.virtual_base_ = 0;
+            other.offset_       = 0;
+            other.mapped_bytes_ = 0;
+            other.length_       = 0;
+            other.kind_         = mapping_kind::none;
+        }
+
+        return *this;
+    }
+
+    bool mmio_mapping::release() {
+        if (mapped_base_ == 0)
+            return true;
+
+        ++bar_unmaps;
+
+        if (!unmap_bar_result)
+            return false;
+
+        if (mapped_bar != nullptr)
+            mapped_bar->mapped_valid = false;
+
+        mapped_bar = nullptr;
+
+        physical_     = 0;
+        mapped_base_  = 0;
+        virtual_base_ = 0;
+        offset_       = 0;
+        mapped_bytes_ = 0;
+        length_       = 0;
+        kind_         = mapping_kind::none;
+
+        return true;
+    }
+
+    optional<mmio_mapping> mmio_mapping::map_pci(u64 physical, usz length, bool) {
+        mmio_mapping mapping{};
+
+        mapping.physical_     = physical;
+        mapping.mapped_base_  = reinterpret_cast<u64>(bar_memory);
+        mapping.virtual_base_ = reinterpret_cast<u64>(bar_memory);
+        mapping.mapped_bytes_ = length;
+        mapping.length_       = length;
+        mapping.kind_         = mapping_kind::pci;
+
+        return mapping;
+    }
+
+    optional<mmio_mapping> pci_bar::map() const {
+        if (io || !map_bar_result || mapped_valid)
+            return error_t::ebusy;
+
+        auto& bar = const_cast<pci_bar&>(*this);
+
+        bar.mapped_valid = true;
+        mapped_bar       = &bar;
+
+        ++bar_maps;
+
+        return mmio_mapping::map_pci(address, bar_size, prefetchable);
     }
 } // namespace astia::hw
 
@@ -603,22 +669,36 @@ namespace {
         make_device(device);
 
         {
-            pci_mmio_region mapping{};
+            astia::hw::mmio_mapping mapping{};
 
             assert(!mapping.valid());
-            assert(mapping.acquire(device, 0));
+
+            auto mapped = device.bars[0].map();
+
+            assert(mapped);
+
+            mapping = static_cast<astia::hw::mmio_mapping&&>(mapped.value);
+
             assert(mapping.valid());
             assert(device.bars[0].mapped_valid);
-            assert(!mapping.acquire(device, 0));
+
+            auto second = device.bars[0].map();
+
+            assert(!second);
         }
 
         assert(!device.bars[0].mapped_valid);
         assert(bar_maps == 1);
         assert(bar_unmaps == 1);
 
-        pci_mmio_region mapping{};
+        astia::hw::mmio_mapping mapping{};
 
-        assert(mapping.acquire(device, 0));
+        auto mapped = device.bars[0].map();
+
+        assert(mapped);
+
+        mapping = static_cast<astia::hw::mmio_mapping&&>(mapped.value);
+
         assert(mapping.release());
         assert(mapping.release());
         assert(!mapping.valid());
